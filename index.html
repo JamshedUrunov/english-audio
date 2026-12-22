@@ -122,12 +122,13 @@ button[aria-pressed="true"] {
 .pm-head { display: flex; justify-content: space-between; margin: 0 2px 8px; color: var(--muted); font-size: 12px; }
 .pm-grid { position: relative; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
 .pm-row { display: flex; align-items: flex-start; gap: 4px; }
-.pm-cells { flex: 1; display: flex; flex-wrap: wrap; gap: 3px; }
+.pm-cells { flex: 1; display: flex; flex-wrap: wrap; gap: 4px; }
 .pm-grid button { margin: 0; padding: 0; border: 0; font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.pm-p { width: 12px; height: 12px; border-radius: 3px; background: var(--line); }
-.pm-p.done { background: #8d8d8d; }
-.pm-p.cur { background: var(--accent); box-shadow: 0 0 0 1.5px var(--panel), 0 0 0 3px var(--accent); }
-.pm-ch { flex: 0 0 20px; height: 12px; background: transparent; color: var(--muted); font-size: 11px; font-weight: 700; line-height: 12px; text-align: right; }
+.pm-p { width: 15px; height: 15px; border-radius: 3px; background: #7a7a7a; }
+.pm-p.st-2 { background: var(--medium); }
+.pm-p.st-3 { background: var(--unknown); }
+.pm-p.cur { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--accent); }
+.pm-ch { flex: 0 0 20px; height: 15px; background: transparent; color: var(--muted); font-size: 11px; font-weight: 700; line-height: 15px; text-align: right; }
 .pm-grid button:hover { filter: brightness(1.25); }
 .pm-ch:hover { color: var(--ink); }
 .d-empty { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.4; }
@@ -847,7 +848,7 @@ window.startAudioEnglish = function (book, env) {
   const tokenSpans = new Array(book.tokens.length);
   const sentenceEls = new Array(starts.length);
   // Абзацы для карты слева: первое предложение и глава каждого абзаца
-  const paragraphs = []; // { s, chapter }
+  const paragraphs = []; // { s, chapter, sents: предложения абзаца без заголовков глав }
   const paragraphOf = new Array(starts.length).fill(0); // предложение → абзац
   const chapterMarks = []; // { at: номер первого абзаца главы, label }
   let currentParagraph = -1;
@@ -961,10 +962,11 @@ window.startAudioEnglish = function (book, env) {
         paragraph = document.createElement("p");
         frag.appendChild(paragraph);
         inParagraph = 0;
-        paragraphs.push({ s, chapter: chapterMarks.length });
+        paragraphs.push({ s, chapter: chapterMarks.length, sents: [] });
       }
       // Заголовок главы относится к её первому абзацу
       paragraphOf[s] = heading ? paragraphs.length : paragraphs.length - 1;
+      if (!heading && paragraphs.length) paragraphs[paragraphs.length - 1].sents.push(s);
       if (!heading) inParagraph++;
       const sentence = document.createElement("span");
       sentence.className = "sent";
@@ -1006,8 +1008,8 @@ window.startAudioEnglish = function (book, env) {
 
   /* ---------- Карта абзацев ---------- */
 
-  // Строка на главу: слева её номер, справа квадрат на каждый абзац. Пройденные абзацы светлее,
-  // текущий — цветом выделения. Нажатие на квадрат — к началу абзаца, на номер — к началу главы.
+  // Строка на главу: слева её номер, справа квадрат на каждый абзац. Цвет квадрата — по словам абзаца:
+  // есть «Не знаю» — красный, иначе есть «Средне» — жёлтый, иначе серый; текущий абзац — в рамке. Нажатие на квадрат — к началу абзаца, на номер — к началу главы.
   function renderMap() {
     if (paragraphs.length < 2) return;
     const frag = document.createDocumentFragment();
@@ -1039,6 +1041,29 @@ window.startAudioEnglish = function (book, env) {
     $("pmap").hidden = false;
   }
 
+  // Красит квадраты по статусам слов; вызывается при каждом изменении статусов (из renderStats)
+  function paintMapStatuses() {
+    if ($("pmap").hidden) return;
+    const cells = $("pmGrid").querySelectorAll(".pm-p");
+    paragraphs.forEach((p, k) => {
+      let worst = KNOWN;
+      for (const s of p.sents) {
+        const end = s + 1 < starts.length ? starts[s + 1] : book.tokens.length;
+        for (let i = starts[s]; i < end && worst !== UNKNOWN; i++) {
+          if (book.tokens[i] === "") continue;
+          const phrase = phraseAt.get(i);
+          const v = phrase ? phrase[0] : book.tokenVocab[i];
+          if (v < 0) continue;
+          const st = statusOf(v);
+          if (st === UNKNOWN || (st === MEDIUM && worst === KNOWN)) worst = st;
+        }
+        if (worst === UNKNOWN) break;
+      }
+      cells[k].classList.toggle("st-3", worst === UNKNOWN);
+      cells[k].classList.toggle("st-2", worst === MEDIUM);
+    });
+  }
+
   // Первые слова абзаца — подсказка при наведении
   function paragraphPreview(k) {
     const from = starts[paragraphs[k].s];
@@ -1050,13 +1075,8 @@ window.startAudioEnglish = function (book, env) {
   function paintMap(k) {
     if (k === currentParagraph || $("pmap").hidden) return;
     const cells = $("pmGrid").querySelectorAll(".pm-p");
-    const from = Math.max(Math.min(k, currentParagraph), 0);
-    const to = Math.max(k, currentParagraph);
-    // Перекрашиваем только то, что поменялось: при обычном воспроизведении это два квадрата
-    for (let j = currentParagraph < 0 ? 0 : from; j <= (currentParagraph < 0 ? cells.length - 1 : to); j++) {
-      cells[j].classList.toggle("done", j < k);
-      cells[j].classList.toggle("cur", j === k);
-    }
+    if (currentParagraph >= 0) cells[currentParagraph].classList.remove("cur");
+    cells[k].classList.add("cur");
     currentParagraph = k;
     $("pmPos").textContent = (k + 1) + " из " + paragraphs.length;
     // Текущий квадрат — в видимой части карты, если она прокручивается
@@ -1285,6 +1305,7 @@ window.startAudioEnglish = function (book, env) {
     [KNOWN, MEDIUM, UNKNOWN].forEach((st, k) => {
       $("p" + st).textContent = n[st] && !shares[k] ? "<1%" : shares[k] + "%";
     });
+    paintMapStatuses();
   }
 
   // Целые проценты, которые в сумме дают ровно 100: лишние единицы получают доли с большим остатком
