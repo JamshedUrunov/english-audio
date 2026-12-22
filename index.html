@@ -123,13 +123,13 @@ button[aria-pressed="true"] {
 .pm-grid { position: relative; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, 15px); grid-auto-rows: 15px; justify-content: space-between; gap: 4px; }
 .pm-grid button { margin: 0; padding: 0; border: 0; font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .pm-p { width: 15px; height: 15px; border-radius: 3px; background: #7a7a7a; }
-/* Три оттенка: чем больше незнакомых слов осталось в абзаце, тем ярче */
-.pm-p.st-3.lv-1 { background: #7a4a45; }
+/* Три оттенка: чем больше незнакомых слов осталось в абзаце, тем темнее */
+.pm-p.st-3.lv-1 { background: var(--unknown); }
 .pm-p.st-3.lv-2 { background: #c06e63; }
-.pm-p.st-3.lv-3 { background: var(--unknown); }
-.pm-p.st-2.lv-1 { background: #7a6236; }
+.pm-p.st-3.lv-3 { background: #7a4a45; }
+.pm-p.st-2.lv-1 { background: var(--medium); }
 .pm-p.st-2.lv-2 { background: #b88a44; }
-.pm-p.st-2.lv-3 { background: var(--medium); }
+.pm-p.st-2.lv-3 { background: #7a6236; }
 .pm-p.cur { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--accent); }
 /* Номер главы — в такой же клетке, как квадрат абзаца, чтобы сетка оставалась ровной */
 .pm-grid .pm-ch { width: 15px; height: 15px; background: transparent; color: var(--muted); font-size: 10px; font-weight: 700; line-height: 15px; text-align: center; letter-spacing: -0.5px; white-space: nowrap; }
@@ -1040,7 +1040,8 @@ window.startAudioEnglish = function (book, env) {
   }
 
   // Красит квадраты по статусам слов; вызывается при каждом изменении статусов (из renderStats).
-  // Оттенок — сколько разных таких слов осталось в абзаце: красный 1–2 / 3–5 / 6+, жёлтый 1 / 2–3 / 4+.
+  // Оттенок — сколько разных таких слов осталось в абзаце (чем больше, тем темнее):
+  // красный 1–2 / 3–5 / 6+, жёлтый 1 / 2–3 / 4+.
   const MAP_LEVELS = { [UNKNOWN]: [3, 6], [MEDIUM]: [2, 4] };
 
   function paintMapStatuses() {
