@@ -120,9 +120,7 @@ button[aria-pressed="true"] {
 /* Карта абзацев */
 .pmap { flex: 0 1 auto; display: flex; flex-direction: column; min-height: 0; max-height: 48%; padding: 10px 12px 12px; border-top: 1px solid var(--line); }
 .pm-head { display: flex; justify-content: space-between; margin: 0 2px 8px; color: var(--muted); font-size: 12px; }
-.pm-grid { position: relative; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
-.pm-row { display: flex; align-items: flex-start; gap: 4px; }
-.pm-cells { flex: 1; display: flex; flex-wrap: wrap; gap: 4px; }
+.pm-grid { position: relative; min-height: 0; overflow-y: auto; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 4px; }
 .pm-grid button { margin: 0; padding: 0; border: 0; font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .pm-p { width: 15px; height: 15px; border-radius: 3px; background: #7a7a7a; }
 /* Три оттенка: чем больше незнакомых слов осталось в абзаце, тем ярче */
@@ -133,7 +131,7 @@ button[aria-pressed="true"] {
 .pm-p.st-2.lv-2 { background: #b88a44; }
 .pm-p.st-2.lv-3 { background: var(--medium); }
 .pm-p.cur { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--accent); }
-.pm-ch { flex: 0 0 20px; height: 15px; background: transparent; color: var(--muted); font-size: 11px; font-weight: 700; line-height: 15px; text-align: right; }
+.pm-grid .pm-ch { height: 15px; padding: 0 1px; background: transparent; color: var(--muted); font-size: 11px; font-weight: 700; line-height: 15px; }
 .pm-grid button:hover { filter: brightness(1.25); }
 .pm-ch:hover { color: var(--ink); }
 .d-empty { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.4; }
@@ -1013,33 +1011,28 @@ window.startAudioEnglish = function (book, env) {
 
   /* ---------- Карта абзацев ---------- */
 
-  // Строка на главу: слева её номер, справа квадрат на каждый абзац. Цвет квадрата — по словам абзаца:
-  // есть «Не знаю» — красный, иначе есть «Средне» — жёлтый, иначе серый; текущий абзац — в рамке. Нажатие на квадрат — к началу абзаца, на номер — к началу главы.
+  // Квадрат на абзац, главы идут подряд одна за другой, номер главы стоит в зазоре перед её первым
+  // абзацем. Цвет квадрата — по словам абзаца (paintMapStatuses), текущий абзац — в рамке.
+  // Нажатие на квадрат — к началу абзаца, на номер — к началу главы.
   function renderMap() {
     if (paragraphs.length < 2) return;
     const frag = document.createDocumentFragment();
-    let cells = null;
     paragraphs.forEach((p, k) => {
-      if (!cells || (p.chapter > 0 && chapterMarks[p.chapter - 1].at === k)) {
-        const row = document.createElement("div");
-        row.className = "pm-row";
+      const mark = chapterMarks[p.chapter - 1];
+      if (mark && mark.at === k) {
         const label = document.createElement("button");
         label.type = "button";
         label.className = "pm-ch";
         label.dataset.p = k;
-        const mark = chapterMarks[p.chapter - 1];
-        label.textContent = mark ? mark.label : "•";
-        label.title = mark ? "Глава " + mark.label : "Вступление";
-        cells = document.createElement("div");
-        cells.className = "pm-cells";
-        row.append(label, cells);
-        frag.appendChild(row);
+        label.textContent = mark.label;
+        label.title = "Глава " + mark.label;
+        frag.appendChild(label);
       }
       const cell = document.createElement("button");
       cell.type = "button";
       cell.className = "pm-p";
       cell.dataset.p = k;
-      cells.appendChild(cell);
+      frag.appendChild(cell);
     });
     $("pmGrid").appendChild(frag);
     $("pmap").hidden = false;
