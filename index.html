@@ -143,6 +143,7 @@ button[aria-pressed="true"] {
 .d-roots { margin: -4px 0 12px; color: var(--muted); font-size: 13px; line-height: 1.5; }
 .d-roots span { display: block; }
 .d-roots b { color: var(--accent); font-weight: 700; }
+.d-relatives i { display: block; font-size: 11px; font-style: normal; opacity: 0.75; }
 .d-translation { margin: 10px 0 12px; font-size: 17px; line-height: 1.35; color: var(--ink); }
 .d-sentence { margin: 0 0 14px; padding: 10px 12px; border-radius: 10px; background: var(--bg); font-size: 15px; line-height: 1.45; }
 .d-sentence:empty { display: none; }
@@ -546,6 +547,8 @@ button[aria-pressed="true"] {
       <p id="dTranslation" class="d-translation"></p>
       <!-- Из каких английских слов составлено, по части на строку: dis- лишить / courage смелость -->
       <p id="dRoots" class="d-roots" hidden></p>
+      <!-- Живые английские слова того же корня: endure → during, duration, durable -->
+      <p id="dRelatives" class="d-roots d-relatives" hidden></p>
       <div id="dLinks" class="pop-links" hidden></div>
       <p id="dSentence" class="d-sentence"></p>
       <!-- Один переключатель статуса: Не знаю → Средне → Знаю → Не знаю -->
@@ -630,7 +633,7 @@ button[aria-pressed="true"] {
 
 
 <audio id="audio" preload="auto"></audio>
-<script src="data.61ba8363ba.js"></script>
+<script src="data.562215c23d.js"></script>
 <script>
 // Хранение в браузере: статусы слов общие для всех книг, позиция у каждой книги своя
 window.createLocalStore = function () {
@@ -1471,16 +1474,43 @@ window.startAudioEnglish = function (book, env) {
 
   function fillRoots(v) {
     const parts = isPhrase(v) ? phraseParts(v) : window.WORD_ROOTS ? window.WORD_ROOTS[book.vocab[v]] : null;
-    const box = $("dRoots");
-    box.hidden = !parts;
-    if (!parts) return;
-    box.replaceChildren(...parts.map(([en, ru]) => {
-      const line = document.createElement("span");
-      const b = document.createElement("b");
-      b.textContent = en;
-      line.append(b, ru ? " " + ru : "");
-      return line;
-    }));
+    $("dRoots").hidden = !parts;
+    $("dRoots").replaceChildren(...(parts || []).map(wordLine));
+    fillRelatives(v);
+  }
+
+  // Строка «слово перевод»: английская часть выделена
+  function wordLine([en, ru]) {
+    const line = document.createElement("span");
+    const b = document.createElement("b");
+    b.textContent = en;
+    line.append(b, ru ? " " + ru : "");
+    return line;
+  }
+
+  // Родственные слова (app/relatives.js): «during в течение; duration длительность».
+  // Если у слова своих нет, берутся родственные его основы: endurance → endure.
+  // Само слово и части, уже показанные в составе, не повторяются.
+  function relativesOf(v) {
+    if (isPhrase(v)) return [];
+    const word = book.vocab[v];
+    const all = window.WORD_RELATIVES || {};
+    const parts = ((window.WORD_ROOTS || {})[word] || []).map((part) => part[0]);
+    const bases = parts.filter((part) => !part.startsWith("-") && !part.endsWith("-"));
+    const key = Object.hasOwn(all, word) ? word : bases.length === 1 ? bases[0] : "";
+    if (!Object.hasOwn(all, key)) return [];
+    return all[key].split("; ")
+      .map((item) => [item.slice(0, item.indexOf(" ")), item.slice(item.indexOf(" ") + 1)])
+      .filter(([en]) => en !== word && !parts.includes(en));
+  }
+
+  function fillRelatives(v) {
+    const list = relativesOf(v);
+    const box = $("dRelatives");
+    box.hidden = !list.length;
+    const title = document.createElement("i");
+    title.textContent = "Родственные слова";
+    box.replaceChildren(title, ...list.map(wordLine));
   }
 
   function openPop(v, token, auto) {
