@@ -836,7 +836,7 @@ window.startAudioEnglish = function (book, env) {
   const isPhrase = (v) => v >= wordCount;
 
   // Индексы по токенам и словарю (слова и сочетания)
-  const wordSpans = book.vocab.map(() => []); // какие места текста красит статус слова или сочетания
+  const wordTokens = book.vocab.map(() => []); // токены, на цвет которых влияет статус слова или сочетания
   const vocabTokens = book.vocab.map(() => []); // где встречается: для перехода из списка
   const vocabCount = new Array(book.vocab.length).fill(0);
   const vocabFirst = new Array(book.vocab.length).fill(-1);
@@ -909,6 +909,21 @@ window.startAudioEnglish = function (book, env) {
 
   // Слово, которое ещё не отмечали, считается незнакомым
   const statusOf = (v) => state.statuses[book.vocab[v]] || UNKNOWN;
+
+  // Что представляет это место текста: сочетание или само слово. Внутри сочетания берётся то, что знакомо
+  // хуже: сочетание «Знаю», а слово «Не знаю» — слово красное и по нажатию открывается само слово.
+  function vocabAt(i) {
+    const own = book.tokenVocab[i];
+    const phrase = phraseAt.get(i);
+    if (!phrase) return own;
+    return own >= 0 && statusOf(own) > statusOf(phrase[0]) ? own : phrase[0]; // KNOWN < MEDIUM < UNKNOWN
+  }
+
+  function paintToken(i) {
+    const v = vocabAt(i);
+    tokenSpans[i].classList.remove("st-1", "st-2", "st-3");
+    if (v >= 0) tokenSpans[i].classList.add(STATUS_CLASSES[statusOf(v)]);
+  }
 
   /* ---------- Поиск по времени ---------- */
 
@@ -988,14 +1003,11 @@ window.startAudioEnglish = function (book, env) {
         span.textContent = book.tokens[i];
         span.dataset.i = i;
         const phrase = phraseAt.get(i);
-        const v = phrase ? phrase[0] : book.tokenVocab[i];
         span.className = phrase ? "w ph" : "w";
-        if (v >= 0) {
-          wordSpans[v].push(span);
-          const st = statusOf(v);
-          if (st) span.classList.add(STATUS_CLASSES[st]);
-        }
         tokenSpans[i] = span;
+        if (phrase) wordTokens[phrase[0]].push(i);
+        if (book.tokenVocab[i] >= 0) wordTokens[book.tokenVocab[i]].push(i);
+        paintToken(i);
         sentence.appendChild(span);
         sentence.appendChild(document.createTextNode(" "));
       }
@@ -1056,8 +1068,7 @@ window.startAudioEnglish = function (book, env) {
         const end = s + 1 < starts.length ? starts[s + 1] : book.tokens.length;
         for (let i = starts[s]; i < end; i++) {
           if (book.tokens[i] === "") continue;
-          const phrase = phraseAt.get(i);
-          const v = phrase ? phrase[0] : book.tokenVocab[i];
+          const v = vocabAt(i);
           if (v < 0) continue;
           const st = statusOf(v);
           if (st === UNKNOWN) unknown.add(v); else if (st === MEDIUM) medium.add(v);
@@ -1293,10 +1304,7 @@ window.startAudioEnglish = function (book, env) {
 
   function applyStatus(v) {
     const st = statusOf(v);
-    wordSpans[v].forEach((span) => {
-      span.classList.remove("st-1", "st-2", "st-3");
-      if (st) span.classList.add(STATUS_CLASSES[st]);
-    });
+    wordTokens[v].forEach(paintToken);
     const row = $("list").querySelector('[data-v="' + v + '"]');
     if (row) paintRow(row, st);
     if (v === selected) paintDetails();
@@ -1449,16 +1457,14 @@ window.startAudioEnglish = function (book, env) {
     const end = s + 1 < starts.length ? starts[s + 1] : book.tokens.length;
     let first = -1, colored = -1;
     for (let i = starts[s]; i < end; i++) {
-      const phrase = phraseAt.get(i);
-      const v = phrase ? phrase[0] : book.tokenVocab[i];
+      const v = vocabAt(i);
       if (v < 0) continue;
       if (first < 0) first = i;
       if (statusOf(v) !== KNOWN) { colored = i; break; }
     }
     const token = colored >= 0 ? colored : first;
     if (token < 0) return;
-    const phrase = phraseAt.get(token);
-    openPop(phrase ? phrase[0] : book.tokenVocab[token], token, true);
+    openPop(vocabAt(token), token, true);
   }
 
   // Состав из английских частей, по части на строку: у слова — «dis- лишить», «courage смелость»,
@@ -1816,10 +1822,9 @@ window.startAudioEnglish = function (book, env) {
       const span = e.target.closest(".w");
       if (span) {
         const i = Number(span.dataset.i);
-        const phrase = phraseAt.get(i);
-        const v = phrase ? phrase[0] : book.tokenVocab[i];
+        const v = vocabAt(i);
         // Аудио перематывается к нажатому слову (у сочетания — к его началу): ▶ начнёт отсюда
-        if (!textOnly) jumpToToken(phrase ? phrase[1][0] : i);
+        if (!textOnly) jumpToToken(v >= 0 && isPhrase(v) ? phraseAt.get(i)[1][0] : i);
         if (v >= 0) {
           if (textOnly) setCurrent(i);
           openPop(v, i);
